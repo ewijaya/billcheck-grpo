@@ -110,13 +110,18 @@ modes.
 
 **`/goal` condition:**
 ```
-/goal Implement scripts/train_grpo.py using Unsloth GRPO with the src/billcheck_reward reward, per docs/SPEC.md sections 5-6, and run a short smoke train. Done when: (a) it loads the small student model (Gemma-4 E4B or E2B), wires score() as the GRPO reward, and trains on the Phase-2 dataset; (b) a smoke run of ~50 steps completes and the transcript shows the reward/mean increasing from the first logged steps to the last (not flat, not NaN); (c) a checkpoint is written to out/. Constraint: single GPU; do not commit weights or data. Stop after 20 turns and report the reward curve if not met.
+/goal Implement scripts/train_grpo.py using Unsloth GRPO with the src/billcheck_reward reward, per docs/SPEC.md sections 5-6, and run a short smoke train. Done when: (a) it loads the small student model (Gemma-4 E4B or E2B), wires score() as the GRPO reward, and trains on the Phase-2 dataset; (b) it logs reward/mean, TP/FP/FN and KL per step to Weights & Biases when WANDB_API_KEY is set (report_to="wandb" if os.environ.get("WANDB_API_KEY") else "none"), falling back to stdout otherwise; (c) a smoke run of ~50 steps completes and the transcript shows the reward/mean increasing from the first logged steps to the last (not flat, not NaN); (d) a checkpoint is written to out/. Constraint: single GPU; source ~/.secrets so WANDB_API_KEY is available; do not commit weights or data. Stop after 20 turns and report the reward curve (and the wandb run URL if logged) if not met.
 ```
 
 > ⚠️ This is the phase that needs the GPU box. Phases 1–2 should be **done and committed first**
 > (on CPU/laptop) so you only pay for GPU time once there's something to train.
 
-**Exit proof:** the logged reward trend (increasing, non-NaN) over the smoke run.
+> **Logging (SPEC §6):** `source ~/.secrets` first so `WANDB_API_KEY` is set — training then
+> reports reward/mean, TP/FP/FN and KL to wandb. With no key it falls back to stdout; the exit
+> proof below works either way.
+
+**Exit proof:** the logged reward trend (increasing, non-NaN) over the smoke run — in the wandb
+run if `WANDB_API_KEY` is set, else in stdout.
 
 ---
 
