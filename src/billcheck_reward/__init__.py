@@ -20,7 +20,7 @@ from .schema import (
     is_valid_code,
     parse_flags,
 )
-from .tables import RuleTables, load_tables
+from .tables import RuleTables, load_tables, load_tables_cached
 
 __all__ = [
     "Bill",
@@ -32,6 +32,7 @@ __all__ = [
     "is_valid_code",
     "RuleTables",
     "load_tables",
+    "load_tables_cached",
     "detect_violations",
     "score",
     "RewardWeights",

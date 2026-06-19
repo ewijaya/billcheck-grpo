@@ -153,3 +153,39 @@ def load_tables(data_cms: Path = DATA_CMS) -> RuleTables:
         tables.valid_codes.add(b)
 
     return tables
+
+
+_CACHE_PATH = DATA_CMS / ".cache" / "tables.pkl"
+
+
+def load_tables_cached(data_cms: Path = DATA_CMS, rebuild: bool = False) -> RuleTables:
+    """Same as load_tables() but caches the parsed lookups to a pickle.
+
+    Parsing the real tables takes ~3min (1.7M PTP rows); the cache reloads in <1s.
+    The cache lives under data/cms/.cache/ (git-ignored). Pass rebuild=True to refresh
+    after re-downloading a new quarter. Numbers only — the pickle holds code numbers,
+    indicators, and caps, never AMA descriptor text.
+    """
+    import pickle
+
+    data_cms = Path(data_cms)
+    cache = data_cms / ".cache" / "tables.pkl"
+    if cache.exists() and not rebuild:
+        with open(cache, "rb") as fh:
+            d = pickle.load(fh)
+        return RuleTables(
+            ptp_pairs=d["ptp_pairs"], mue_caps=d["mue_caps"], valid_codes=d["valid_codes"]
+        )
+    tables = load_tables(data_cms)
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    with open(cache, "wb") as fh:
+        pickle.dump(
+            {
+                "ptp_pairs": tables.ptp_pairs,
+                "mue_caps": tables.mue_caps,
+                "valid_codes": tables.valid_codes,
+            },
+            fh,
+            protocol=pickle.HIGHEST_PROTOCOL,
+        )
+    return tables
