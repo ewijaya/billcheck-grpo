@@ -16,6 +16,8 @@ Decisions log + open questions. Status: living doc · started 2026-06-19.
 | D6 | **Numbers-only; never ship AMA CPT descriptor text** | Keeps the open release licensing-clean (LICENSING.md). |
 | D7 | **Synthetic data, no PHI / no real bills** | No public labeled corpus exists; synthesis gives exact free ground truth and avoids DUA. |
 | D8 | **Framing = research artifact, not product / not clinical** | Avoids the "already done by closed tools" objection (compete on method+openness) and the clinical-optics/liability risk. |
+| D9 | **Model job = detect + localize + cite; NOT correct/rewrite, NOT binary** | Output is per-line error type + the CMS rule that proves it (clean bill → `{"flags": []}`). Correcting has no single deterministic "right answer" (drop line? add modifier? rebill?), which would break the verifiable reward and drift into coding *advice*. Detection is a *factual* statement about a public rule; correction is advice. Stay factual. |
+| D9a | **`detail` field stays structured / rule-derived — never free-form NL advice** | Guardrail for D9: `detail` holds only codes/units/caps the rules engine already knows (e.g. `"units 9 > cap 3"`). Free-form prose ("you should resubmit with modifier 59…") would re-introduce an unverifiable, advisory output and silently break the deterministic reward. |
 
 ## Open questions (resolve during build)
 
