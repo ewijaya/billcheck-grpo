@@ -1,0 +1,18 @@
+[project]
+name = "billcheck-reward"
+version = "0.1.0"
+description = "Deterministic NCCI/MUE/validity rules-engine reward for billcheck-grpo"
+requires-python = ">=3.10"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+markers = [
+    "slow: tests that load the full real CMS tables from data/cms/ (skipped if absent)",
+]
+filterwarnings = [
+    "ignore::UserWarning",
+]
