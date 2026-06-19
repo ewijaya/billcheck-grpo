@@ -48,6 +48,7 @@ billcheck-grpo/
 │   ├── DATASETS.md            ← every public source + download instructions
 │   ├── INFRA.md               ← AWS instance sizing + setup
 │   ├── ROADMAP.md             ← phased build plan
+│   ├── BUILD_PLAYBOOK.md      ← per-phase /goal prompts + where workflows help
 │   ├── LICENSING.md           ← the CPT/AMA boundary (critical)
 │   └── DECISIONS.md           ← open questions + decisions log
 ├── src/billcheck_reward/      ← the rules-engine reward library (to build)
