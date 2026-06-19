@@ -6,7 +6,13 @@ Phased build plan. Status: Draft v1 · 2026-06-19. Each phase ends in something 
 
 ## Phase 0 — Planning (✅ this commit)
 Repo scaffold + all planning docs (README, PRD, SPEC, DELIVERABLES, DATASETS, INFRA, LICENSING,
-DECISIONS). No code yet.
+DECISIONS, BUILD_PLAYBOOK). No code yet.
+
+## Phase 0.5 — Setup + acquire inputs (do first on a fresh box)
+- Env setup (clone, venv, deps) per INFRA.md.
+- `download_cms_tables.py`: fetch current-quarter NCCI PTP + MUE + HCPCS-II into `data/cms/`.
+- (Optional) pre-fetch the Gemma-4 base model so Phase 3 doesn't stall mid-train.
+- **Exit:** `data/cms/` holds the rule tables (git-ignored). See BUILD_PLAYBOOK Phase 0.5.
 
 ## Phase 1 — The reward engine (the core; build first)
 - Parse NCCI PTP + MUE + HCPCS-II tables into fast lookups.

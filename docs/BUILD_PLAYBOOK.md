@@ -32,6 +32,41 @@ Repo scaffold + all planning docs. No `/goal` needed. (This file is part of it.)
 
 ---
 
+## Phase 0.5 — Setup + acquire inputs (CPU) 📥 do this FIRST on a fresh box
+
+**What:** the env, the CMS rule tables, and (optionally) the base model — the inputs Phase 1 parses
+and Phase 3 trains. Without this, Phase 1 has no tables to parse and Phase 3 stalls on a model fetch.
+
+**Two sub-steps:**
+
+**0.5a — environment** (per `docs/INFRA.md §4`): clone, venv, `pip install -r requirements.txt`,
+confirm Python + (on the GPU box) `torch.cuda` sees the GPU. Mostly shell; usually faster to just run
+the `INFRA.md` block by hand than to `/goal` it.
+
+**0.5b — download the CMS tables** (`scripts/download_cms_tables.py`, per `docs/DATASETS.md`):
+
+**`/goal` condition (copy-paste):**
+```
+/goal Build scripts/download_cms_tables.py per docs/DATASETS.md and fetch the current-quarter CMS rule tables into data/cms/. Done when: (a) the script downloads NCCI PTP edits (Practitioner + Outpatient Hospital), the MUE tables (Practitioner/Outpatient/DME), and the HCPCS Level II code set into data/cms/{ncci_ptp,mue,hcpcs2}/; (b) it unzips and confirms each expected file exists; (c) running `python scripts/download_cms_tables.py` then `ls -R data/cms` is shown in the transcript with the expected files present and non-empty. Constraint: data/ stays git-ignored (never commit the tables); no AMA descriptor text is redistributed (HCPCS-II descriptors are fine, CMS-public). Stop after 15 turns and report missing files if any.
+```
+
+> ⚠️ CMS re-posts these every quarter (Jan 1 / Apr 1 / Jul 1 / Oct 1) — the script should target the
+> **current** quarter's files, not a hard-coded stale URL. See `docs/DATASETS.md §1` for the landing
+> pages. The Physician Fee Schedule (PFS) is **not** needed for v1 (it's for the deferred upcoding
+> module) — skip it.
+
+**Base model:** the Gemma-4 student is fetched in **Phase 3** by the training script (Unsloth/HF pulls
+it on first use). On a quota-limited or offline GPU box, pre-fetch it deliberately instead:
+```
+# optional pre-fetch so Phase 3 doesn't stall mid-train:
+huggingface-cli download unsloth/gemma-4-e4b   # confirm exact tag at build time
+```
+(Confirm the exact HF id when you reach Phase 3 — model tags change; `docs/SPEC.md §6` notes this.)
+
+**Exit proof:** `ls -R data/cms` showing the NCCI/MUE/HCPCS-II files present and non-empty.
+
+---
+
 ## Phase 1 — Reward engine (CPU) 🧠 the core; build first
 
 **What:** parse the CMS NCCI/MUE/HCPCS-II tables into fast lookups and implement
@@ -141,6 +176,7 @@ it's a judgment artifact, not a verifiable end-state.
 
 | Phase | Where | GPU | One-line goal directive |
 |---|---|---|---|
+| 0.5 Setup + acquire | CPU | no | env + download CMS tables to data/cms (base model pre-fetch optional) |
 | 1 Reward engine | CPU | no | reward engine + pytest green |
 | 2 Synthetic data | CPU | no | generator + stats matching target ratio |
 | 3 GRPO training | AWS GPU | **yes** | train script + reward curve rising on smoke run |
