@@ -21,6 +21,11 @@ venv/
 *.egg-info/
 .ipynb_checkpoints/
 
+# Training byproducts (Unsloth compile cache, scratch LoRA, run logs)
+unsloth_compiled_cache/
+grpo_trainer_lora_model/
+logs/
+
 # Env / secrets (credentials live in ~/.secrets, OUTSIDE the repo — see docs/INFRA.md §4a)
 .env
 .secrets
