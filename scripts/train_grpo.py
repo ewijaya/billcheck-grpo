@@ -40,6 +40,12 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "src"))
 
 from billcheck_reward import Bill, Flag, RewardWeights, score  # noqa: E402
+from billcheck_prompt import (  # noqa: E402
+    SYSTEM_PROMPT,
+    build_messages,
+    extract_json as _extract_json,
+    render_bill,
+)
 
 # Model tags (SPEC §5). The spec names the small Gemma students "E2B/E4B"; the gemma-3n
 # E2B/E4B checkpoints are multimodal (siglip vision tower) and Unsloth's fast vLLM path
@@ -51,32 +57,6 @@ MODELS = {
     "e4b": "unsloth/gemma-3-4b-it",   # ~4B target student (SPEC §5)
 }
 DATA_DIR = REPO_ROOT / "data" / "bills"
-
-SYSTEM_PROMPT = (
-    "You audit itemized medical bills for PROVABLE billing errors using public CMS rules. "
-    "You are given a bill as JSON lines, each with line_id, code (CPT/HCPCS number), units, "
-    "charge, date_of_service, and optional modifier.\n"
-    "Flag ONLY errors a public rule can prove, of these four types:\n"
-    '  "duplicate"    — same code+modifier+date on two lines\n'
-    '  "invalid_code" — code is not a real HCPCS/CPT code\n'
-    '  "mue_breach"   — units exceed the code\'s MUE cap\n'
-    '  "unbundling"   — two codes form an NCCI PTP edit that may not be billed together\n'
-    "Respond with ONE JSON object and nothing else:\n"
-    '{"flags": [{"type": <one of the four>, "lines": [<line_id>, ...], "rule": <tag>}]}\n'
-    "Use rule tags: NCCI-PTP, MUE, CODE-VALIDITY, DUPLICATE. "
-    'A clean bill has no errors — respond with {"flags": []}.'
-)
-
-
-def render_bill(bill_rows: list[dict]) -> str:
-    """Compact, numbers-only rendering of a bill (no AMA descriptor text)."""
-    lines = []
-    for r in bill_rows:
-        d = {k: r[k] for k in ("line_id", "code", "units", "charge", "date_of_service") if k in r}
-        if r.get("modifier"):
-            d["modifier"] = r["modifier"]
-        lines.append(json.dumps(d))
-    return "BILL:\n" + "\n".join(lines)
 
 
 def load_split(path: Path, tokenizer) -> list[dict]:
@@ -90,12 +70,8 @@ def load_split(path: Path, tokenizer) -> list[dict]:
         if not line:
             continue
         rec = json.loads(line)
-        messages = [
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": render_bill(rec["bill"])},
-        ]
         prompt = tokenizer.apply_chat_template(
-            messages, tokenize=False, add_generation_prompt=True
+            build_messages(rec["bill"]), tokenize=False, add_generation_prompt=True
         )
         rows.append(
             {
@@ -180,23 +156,6 @@ class RewardLogger:
             f"FN {metrics['billcheck/fn']:.2f} | fmt {metrics['billcheck/format_ok']:.2f}",
             flush=True,
         )
-
-
-def _extract_json(text: str) -> str:
-    """Pull the first {...} JSON object out of a completion. score()'s format gate handles
-    the rest — a miss returns text as-is and collapses to the format floor."""
-    start = text.find("{")
-    if start == -1:
-        return text
-    depth = 0
-    for i in range(start, len(text)):
-        if text[i] == "{":
-            depth += 1
-        elif text[i] == "}":
-            depth -= 1
-            if depth == 0:
-                return text[start : i + 1]
-    return text[start:]
 
 
 # ---------------------------------------------------------------------------
