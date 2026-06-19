@@ -58,6 +58,32 @@ pip install pandas openpyxl   # for parsing CMS .xlsx tables
 python -c "import torch; print(torch.cuda.get_device_name(0))"
 ```
 
+## 4a. Credentials (never commit these)
+
+Two env vars are needed for the model-fetch / upload / tracking steps. **They live in `~/.secrets`
+(outside the repo), not in any tracked file.** `source` it before running a phase that needs them:
+
+```bash
+source ~/.secrets   # sets the vars below for the current shell
+```
+
+`~/.secrets` should contain:
+
+```bash
+export HF_TOKEN=...          # HuggingFace: model pull (Phase 3), dataset+weights upload (Phase 5)
+export WANDB_API_KEY=...     # Weights & Biases: optional experiment tracking (Phase 3)
+```
+
+| Var | Needed for | Phase |
+|---|---|---|
+| `HF_TOKEN` | pull the Gemma-4 base model; push the dataset + final weights to HF | 3, 5 |
+| `WANDB_API_KEY` | log GRPO reward curves to wandb (optional — skip if not tracking) | 3 |
+
+> ⚠️ **Never** put token values in the repo — not in code, docs, configs, or git history. The repo
+> only documents *which* vars exist and that they come from `~/.secrets`. Scripts read them from the
+> environment (`os.environ["HF_TOKEN"]`), never from a checked-in file. (`data/`, `out/`, `.env`,
+> `*.key`, and `.secrets` are git-ignored.)
+
 ## 5. Cost discipline
 
 - **Spot instances** for training (GRPO runs are restartable from checkpoints) → large savings.

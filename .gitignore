@@ -21,8 +21,10 @@ venv/
 *.egg-info/
 .ipynb_checkpoints/
 
-# Env / secrets
+# Env / secrets (credentials live in ~/.secrets, OUTSIDE the repo — see docs/INFRA.md §4a)
 .env
+.secrets
+secrets/
 *.key
 wandb/
 
