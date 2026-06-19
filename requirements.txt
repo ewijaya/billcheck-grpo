@@ -1,0 +1,23 @@
+# billcheck-grpo dependencies — PIN exact versions at build time (see docs/INFRA.md).
+# These are unpinned placeholders; run `pip freeze > requirements.lock.txt` after the first
+# working environment on the AWS box.
+
+# --- training / RL ---
+unsloth
+trl
+transformers
+datasets
+accelerate
+vllm            # fast generation for GRPO rollouts
+
+# --- CMS table parsing ---
+pandas
+openpyxl        # read CMS .xlsx edit/MUE tables
+
+# --- utils ---
+numpy
+pyyaml          # configs
+tqdm
+
+# --- optional: experiment tracking ---
+# wandb
