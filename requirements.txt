@@ -19,5 +19,5 @@ numpy
 pyyaml          # configs
 tqdm
 
-# --- optional: experiment tracking ---
-# wandb
+# --- experiment tracking (Phase 3; auto-off if WANDB_API_KEY unset) ---
+wandb

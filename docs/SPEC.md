@@ -104,6 +104,13 @@ sanity set.
 | batch / grad-accum | fit to GPU | see INFRA.md |
 | reward | the §3 function | deterministic |
 | KL / clip | TRL/Unsloth defaults | tune if it collapses |
+| logging | **wandb if `WANDB_API_KEY` set, else stdout** | log reward/mean, TP/FP/FN, KL per step |
+
+> **Logging.** `train_grpo.py` reports to Weights & Biases when `WANDB_API_KEY` is set
+> (sourced from `~/.secrets`, see INFRA.md §4a) and falls back to stdout otherwise — i.e.
+> `report_to = "wandb" if os.environ.get("WANDB_API_KEY") else "none"`. The Phase-3 exit
+> proof (BUILD_PLAYBOOK) is the **stdout reward trend** (increasing, non-NaN), so wandb is a
+> first-class option but never a hard dependency.
 
 ## 7. Evaluation
 
