@@ -39,6 +39,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "src"))
 
+import _compat  # noqa: E402,F401  (peft/transformers tensor_parallel shim; import early)
 from billcheck_reward import Bill, Flag, RewardWeights, score  # noqa: E402
 from billcheck_prompt import (  # noqa: E402
     SYSTEM_PROMPT,
@@ -192,6 +193,10 @@ def main() -> int:
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", type=Path, default=REPO_ROOT / "out" / "billcheck-grpo")
     ap.add_argument("--no-vllm", action="store_true", help="disable vLLM fast generation")
+    ap.add_argument("--resume-adapter", type=str, default=None,
+                    help="path to a STANDALONE merged SFT base (with config.json), produced by "
+                         "scripts/merge_sft.py. GRPO attaches a fresh LoRA on top, so it "
+                         "sharpens the SFT policy rather than restarting from the raw base.")
     args = ap.parse_args()
 
     # --- logging backend (SPEC §6) -------------------------------------
@@ -201,8 +206,27 @@ def main() -> int:
         os.environ.setdefault("WANDB_PROJECT", "billcheck-grpo")
     print(f"Logging backend: report_to={report_to!r}", flush=True)
 
-    # --- model (Unsloth + LoRA, SPEC §5) -------------------------------
+    # --- optional SFT->GRPO handoff: merge the SFT LoRA into the base ---
+    # vLLM holds its own copy of the base weights and can't merge a PEFT adapter in-place,
+    # so we merge in a SEPARATE non-vLLM load first (save_pretrained_merged -> 16-bit base),
+    # free it, then load that merged base with vLLM for GRPO. GRPO trains a fresh LoRA on top.
+    # --resume-adapter points at a STANDALONE merged base (produced by scripts/merge_sft.py
+    # — a true merge_and_unload, not an adapter dir). We load it as a plain base so the
+    # Unsloth get_peft_model below attaches a fresh GRPO LoRA the way the vLLM rollout sync
+    # (load_lora) expects. Continuing the SFT policy = GRPO on top of the SFT-merged weights.
     model_tag = MODELS[args.model]
+    if args.resume_adapter:
+        merged = Path(args.resume_adapter)
+        if not (merged / "config.json").exists():
+            raise SystemExit(
+                f"--resume-adapter must be a STANDALONE merged base dir (with config.json). "
+                f"'{merged}' looks like a raw adapter — run scripts/merge_sft.py first:\n"
+                f"  python scripts/merge_sft.py --adapter {merged} --out out/billcheck-sft-merged"
+            )
+        print(f"Resuming from merged SFT base: {merged}", flush=True)
+        model_tag = str(merged)
+
+    # --- model (Unsloth + LoRA, SPEC §5) -------------------------------
     print(f"Loading student: {model_tag}", flush=True)
     model, tokenizer = FastModel.from_pretrained(
         model_name=model_tag,
@@ -212,23 +236,26 @@ def main() -> int:
         max_lora_rank=args.lora_r,
         gpu_memory_utilization=0.6,
     )
+    # Fresh GRPO LoRA. When resuming, model_tag is the SFT-merged standalone base, so this
+    # attaches the GRPO adapter on top of the cold-started weights (the Unsloth way, so the
+    # vLLM rollout sync via load_lora is wired up).
     model = FastModel.get_peft_model(
-        model,
-        r=args.lora_r,
-        lora_alpha=args.lora_alpha,
-        # gemma-3-4b is multimodal; with fast_inference (vLLM) only the TEXT layers may be
-        # finetuned. We don't touch the vision tower — bills are numbers-only text anyway.
-        finetune_vision_layers=False,
-        finetune_language_layers=True,
-        finetune_attention_modules=True,
-        finetune_mlp_modules=True,
-        target_modules=[
-            "q_proj", "k_proj", "v_proj", "o_proj",
-            "gate_proj", "up_proj", "down_proj",
-        ],
-        use_gradient_checkpointing="unsloth",
-        random_state=args.seed,
-    )
+            model,
+            r=args.lora_r,
+            lora_alpha=args.lora_alpha,
+            # gemma-3-4b is multimodal; with fast_inference (vLLM) only the TEXT layers may be
+            # finetuned. We don't touch the vision tower — bills are numbers-only text anyway.
+            finetune_vision_layers=False,
+            finetune_language_layers=True,
+            finetune_attention_modules=True,
+            finetune_mlp_modules=True,
+            target_modules=[
+                "q_proj", "k_proj", "v_proj", "o_proj",
+                "gate_proj", "up_proj", "down_proj",
+            ],
+            use_gradient_checkpointing="unsloth",
+            random_state=args.seed,
+        )
 
     # --- data (Phase 2) -------------------------------------------------
     from datasets import Dataset

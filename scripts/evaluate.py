@@ -40,6 +40,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "src"))
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
+import _compat  # noqa: E402,F401  (peft/transformers tensor_parallel shim; import early)
 from billcheck_reward import RULE_FOR_TYPE, parse_flags  # noqa: E402
 from billcheck_prompt import build_messages, extract_json  # noqa: E402
 
@@ -209,10 +210,18 @@ def main() -> int:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     ap.add_argument("--model", choices=list(MODELS), default="e4b")
+    ap.add_argument("--base-path", type=str, default=None,
+                    help="override the base model with a path (e.g. the SFT-merged base "
+                         "out/billcheck-sft-merged). With --compare, the base pass IS the "
+                         "SFT model and the adapter pass is SFT+GRPO.")
+    ap.add_argument("--base-label", type=str, default=None,
+                    help="label for the base pass in the report (e.g. 'SFT')")
+    ap.add_argument("--adapter-label", type=str, default=None,
+                    help="label for the adapter pass (e.g. 'SFT+GRPO')")
     ap.add_argument("--adapter", type=str, default=None,
                     help="path to a trained LoRA adapter dir (the GRPO/SFT student)")
     ap.add_argument("--compare", action="store_true",
-                    help="evaluate BOTH frozen base and base+adapter, print a comparison")
+                    help="evaluate BOTH base and base+adapter, print a comparison")
     ap.add_argument("--split", choices=["test", "val", "sanity", "train"], default="test")
     ap.add_argument("--max-seq-len", type=int, default=2048)
     ap.add_argument("--max-new-tokens", type=int, default=256)
@@ -223,7 +232,10 @@ def main() -> int:
     nclean = sum(1 for r in rows if r["label"] == "clean")
     print(f"Split '{args.split}': {len(rows)} bills ({nclean} clean, {len(rows)-nclean} error)")
 
-    model_tag = MODELS[args.model]
+    model_tag = args.base_path or MODELS[args.model]
+    base_name = args.base_label or ("BASE (frozen, zero-shot)" if not args.base_path
+                                    else f"BASE ({model_tag})")
+    adapter_name = args.adapter_label or f"+adapter ({args.adapter})"
     results: dict[str, tuple[Metrics, dict]] = {}
 
     if args.compare:
@@ -232,14 +244,13 @@ def main() -> int:
         model, tokenizer = load_model(model_tag, args.max_seq_len, args.lora_rank)
         # Base pass — evaluate AND print immediately so a later failure can't lose it.
         comps = generate(model, tokenizer, rows, args.max_new_tokens, lora_request=None)
-        results["BASE (frozen, zero-shot)"] = evaluate(comps, rows)
-        print_report("BASE (frozen, zero-shot)", *results["BASE (frozen, zero-shot)"])
+        results[base_name] = evaluate(comps, rows)
+        print_report(base_name, *results[base_name])
         # Adapter pass — same base model, LoRA applied via vLLM lora_request.
         lreq = make_lora_request(args.adapter)
         comps = generate(model, tokenizer, rows, args.max_new_tokens, lora_request=lreq)
-        gname = f"GRPO ({args.adapter})"
-        results[gname] = evaluate(comps, rows)
-        print_report(gname, *results[gname])
+        results[adapter_name] = evaluate(comps, rows)
+        print_report(adapter_name, *results[adapter_name])
     else:
         label = f"{args.model} + {args.adapter}" if args.adapter else f"{args.model} (frozen base)"
         model, tokenizer = load_model(model_tag, args.max_seq_len, args.lora_rank)
@@ -248,14 +259,14 @@ def main() -> int:
         results[label] = evaluate(comps, rows)
         print_report(label, *results[label])
 
-    # Phase-3 gate verdict when comparing.
+    # Gate verdict when comparing: adapter pass vs base pass.
     if args.compare:
         names = list(results)
         base_f1 = results[names[0]][0].f1()
         grpo_f1 = results[names[1]][0].f1()
         print(f"\n{'='*66}")
-        print(f"  PHASE-3 GATE: GRPO F1 {grpo_f1:.3f}  vs  base F1 {base_f1:.3f}  "
-              f"-> {'PASS ✓' if grpo_f1 > base_f1 else 'FAIL ✗'}")
+        print(f"  GATE: {names[1]} F1 {grpo_f1:.3f}  vs  {names[0]} F1 {base_f1:.3f}  "
+              f"-> {'PASS ✓' if grpo_f1 > base_f1 else ('TIE/FAIL — not > base' )}")
         print(f"{'='*66}")
     return 0
 
