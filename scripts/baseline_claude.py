@@ -13,6 +13,12 @@ Reproducibility note: this baseline depends on a Claude subscription + the `clau
 is less portable than an API-key baseline — documented honestly as "Claude (CLI, <model>)".
 The reward/metrics engine itself stays fully reproducible.
 
+Pinned baseline model IDs (what the reported numbers used):
+  - Claude Sonnet : the `sonnet` alias -> claude-sonnet-4-6  (Claude Code CLI 2.1.185)
+  - OpenAI GPT-5.5: the `gpt-5.5` alias                       (codex-cli 0.130.0)
+The aliases track the current default, so pass the exact id (e.g. --model claude-sonnet-4-6)
+to reproduce after a model bump.
+
 Output-format note: `sonnet` follows the "respond with ONE JSON object and nothing else"
 contract reliably in headless mode (format rate ~0.99) and is the reported frontier baseline.
 `opus` in headless CLI mode tends to emit prose reasoning instead of the bare JSON object, so
@@ -120,7 +126,10 @@ def main() -> int:
     ap.add_argument("--provider", choices=["claude", "codex"], default="claude",
                     help="claude (Claude Code CLI) or codex (OpenAI Codex CLI, e.g. gpt-5.5)")
     ap.add_argument("--model", default="sonnet",
-                    help="model alias: claude->sonnet/opus/haiku; codex->gpt-5.5")
+                    help="model: claude->sonnet/opus/haiku or a pinned id like "
+                         "claude-sonnet-4-6; codex->gpt-5.5. The 'sonnet' alias resolved to "
+                         "claude-sonnet-4-6 for the reported run — pass that exact id to "
+                         "reproduce after a model bump.")
     ap.add_argument("--split", choices=["test", "val", "sanity", "train"], default="test")
     ap.add_argument("--limit", type=int, default=0, help="only the first N bills (0 = all)")
     ap.add_argument("--timeout", type=int, default=120, help="per-call timeout (s)")
