@@ -21,10 +21,11 @@ to reproduce after a model bump.
 
 Output-format note: `sonnet` follows the "respond with ONE JSON object and nothing else"
 contract reliably in headless mode (format rate ~0.99) and is the reported frontier baseline.
-`opus` in headless CLI mode tends to emit prose reasoning instead of the bare JSON object, so
-its score would be a format artifact, not a reasoning comparison — it is NOT reported as a
-zero-shot baseline. (Forcing it via --json-schema would be a different, easier condition than
-sonnet got, breaking the apples-to-apples comparison.)
+`opus` (claude-opus-4-8) in headless CLI mode returns prose reasoning instead of the bare JSON
+object — even with --json-schema it still narrates ("No provable billing errors on this line...").
+Its score would be a format artifact, not a reasoning comparison, so it is NOT reported as a
+zero-shot baseline (excluded, documented in the README). Coercing it into JSON would be a stricter
+condition than sonnet/gpt-5.5 got, breaking the apples-to-apples comparison.
 
 Usage:
     python scripts/baseline_claude.py --model sonnet --split test

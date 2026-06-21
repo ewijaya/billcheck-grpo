@@ -58,6 +58,10 @@ Exact builds: **Claude Sonnet 4.6** (`claude-sonnet-4-6`, via Claude Code CLI 2.
 zero-shot call). The `sonnet`/`gpt-5.5` aliases track the current default — pass the exact id to
 reproduce after a model bump. Per-bill prompts + responses are archived under
 [`results/`](results/) so the frontier rows are auditable without a subscription.
+**Claude Opus 4.8 was excluded:** in headless CLI mode it returns explanatory prose rather
+than the bare `{"flags": [...]}` contract — even with `--json-schema` — so its score would be
+a format artifact, not a reasoning comparison. (That two strong models comply zero-shot and a
+third resists strict structured output is itself a finding, not a gap we hide.)
 
 [^slice]: GPT-5.5 was scored on the first **30** of the 100 test bills (`--limit 30`) — its
 `codex exec` calls are slow (~2 min/bill with heavy reasoning), so this is a representative slice,
