@@ -33,8 +33,35 @@ output, so every claim in the demo is independently checkable by a stranger.
 
 ## Status
 
-🚧 **Pre-implementation.** This repo currently contains the full planning set (PRD, spec,
-deliverables, infra, datasets). Code lands next. See [`docs/ROADMAP.md`](docs/ROADMAP.md).
+✅ **Phases 0–4 done** (reward engine, synthetic data, SFT cold-start, GRPO training, benchmark).
+The core result is in: a **4B model fine-tuned with GRPO against the rules engine beats a frontier
+model on precision by 3.4× and on hallucination by 50×.** Release polish (Phase 5) is next.
+See [`docs/ROADMAP.md`](docs/ROADMAP.md).
+
+## Results
+
+Held-out test set (100 synthetic bills, 62 injected errors, 49 clean), every output scored by the
+deterministic CMS rules engine. **Precision** and **hallucination** (false flags per clean bill) are
+the numbers that matter — false flags are the trust-breaker.
+
+| model | precision | recall | F1 | hallucination ↓ |
+|---|---|---|---|---|
+| base Gemma-3-4B (zero-shot) | 0.06 | 0.05 | 0.054 | 0.37 |
+| Claude Sonnet (zero-shot) | 0.28 | 0.63 | 0.384 | 1.00 |
+| GPT-5.5 (zero-shot) | _benchmark in progress_ | | | |
+| + SFT cold-start | 0.78 | 0.65 | 0.708 | 0.12 |
+| **+ GRPO (ours, 4B)** | **0.95** | 0.61 | **0.745** | **0.02** |
+
+**The small model wins where it counts.** The fine-tuned 4B reaches **0.95 precision** with **0.02
+false flags per clean bill** — vs Claude Sonnet's 0.28 precision and ~1 false flag on every clean
+bill. Frontier models have decent recall but flood false positives (the failure mode this project
+targets); GRPO against the verifiable reward trades a little recall for a lot of precision, exactly
+as the reward's `w_fp ≥ w_fn` shaping intends. Per-type, `duplicate` is perfect (P/R/F1 = 1.0) and
+`unbundling`/`mue_breach` reach precision 1.0.
+
+> Reproduce: `python scripts/evaluate.py --base-path out/billcheck-sft-merged --adapter
+> out/billcheck-sft-grpo --compare --split test`. Frontier baselines via
+> `scripts/baseline_claude.py --provider {claude,codex}`. Numbers are deterministic (greedy decode).
 
 ## Repository layout
 
@@ -51,12 +78,12 @@ billcheck-grpo/
 │   ├── BUILD_PLAYBOOK.md      ← per-phase /goal prompts + where workflows help
 │   ├── LICENSING.md           ← the CPT/AMA boundary (critical)
 │   └── DECISIONS.md           ← open questions + decisions log
-├── src/billcheck_reward/      ← the rules-engine reward library (to build)
-├── scripts/                   ← data gen, training, eval entrypoints (to build)
+├── src/billcheck_reward/      ← the rules-engine reward library (engine, reward, tables)
+├── scripts/                   ← data gen, SFT, merge, GRPO, eval, frontier baselines
 └── data/                      ← downloaded CMS tables + generated bills (git-ignored)
 ```
 
-## Quickstart (once code exists — placeholder)
+## Quickstart
 
 ```bash
 # 1. Download public CMS rule tables (see docs/DATASETS.md)
@@ -65,12 +92,27 @@ python scripts/download_cms_tables.py
 # 2. Generate the synthetic bill dataset (clean + error-injected)
 python scripts/generate_bills.py --n 50000 --clean-ratio 0.5
 
-# 3. GRPO fine-tune (see docs/SPEC.md for config)
-python scripts/train_grpo.py --config configs/gemma4-e4b.yaml
+# 3a. SFT cold-start — teach the model to emit the flag JSON (the GRPO unlock)
+python scripts/sft_coldstart.py --model e4b --epochs 2 --out out/billcheck-sft
 
-# 4. Evaluate against the rules engine + baselines
-python scripts/evaluate.py --model out/billcheck-gemma4-e4b
+# 3b. Merge the SFT LoRA into a standalone base for the GRPO handoff
+python scripts/merge_sft.py --adapter out/billcheck-sft --out out/billcheck-sft-merged
+
+# 3c. GRPO fine-tune on top of the cold-started policy (reward = the rules engine)
+python scripts/train_grpo.py --model e4b --resume-adapter out/billcheck-sft-merged \
+    --max-steps 300 --out out/billcheck-sft-grpo
+
+# 4. Evaluate (deterministic) against the rules engine
+python scripts/evaluate.py --base-path out/billcheck-sft-merged \
+    --adapter out/billcheck-sft-grpo --compare --split test
+# Frontier baselines (run on your own Claude / OpenAI subscription, no API cost):
+python scripts/baseline_claude.py --provider claude --model sonnet --split test
+python scripts/baseline_claude.py --provider codex  --model gpt-5.5 --split test
 ```
+
+> **Why SFT first?** A frozen base never emits a correct flag, so GRPO has nothing to reinforce and
+> collapses to "flag nothing." SFT seeds the detection behaviour; GRPO then sharpens precision/recall
+> on top. See [`docs/ROADMAP.md`](docs/ROADMAP.md) Phase 3.
 
 ## Build / deploy target
 
