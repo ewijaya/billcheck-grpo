@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+"""Phase-4 baseline: Claude (via the Claude Code CLI) zero-shot on the held-out bills.
+
+Tests the PRD "small model >= frontier" claim WITHOUT paying per-token API costs — it shells
+out to `claude -p` (print/headless mode), which runs on the local Claude subscription. Each
+bill gets ONE zero-shot call with the SAME billcheck prompt the local student sees, and the
+result is scored with the SAME eval_metrics as scripts/evaluate.py — so the comparison is fair.
+
+Responses are cached per (model, bill) under out/.claude-cache/ so an interrupted run resumes
+for free and reruns cost nothing.
+
+Reproducibility note: this baseline depends on a Claude subscription + the `claude` CLI, so it
+is less portable than an API-key baseline — documented honestly as "Claude (CLI, <model>)".
+The reward/metrics engine itself stays fully reproducible.
+
+Output-format note: `sonnet` follows the "respond with ONE JSON object and nothing else"
+contract reliably in headless mode (format rate ~0.99) and is the reported frontier baseline.
+`opus` in headless CLI mode tends to emit prose reasoning instead of the bare JSON object, so
+its score would be a format artifact, not a reasoning comparison — it is NOT reported as a
+zero-shot baseline. (Forcing it via --json-schema would be a different, easier condition than
+sonnet got, breaking the apples-to-apples comparison.)
+
+Usage:
+    python scripts/baseline_claude.py --model sonnet --split test
+    python scripts/baseline_claude.py --model sonnet --split test --limit 5   # quick check
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT / "scripts"))
+
+from billcheck_prompt import SYSTEM_PROMPT, render_bill  # noqa: E402
+from eval_metrics import evaluate, load_rows, print_report  # noqa: E402
+
+CACHE_DIR = REPO_ROOT / "out" / ".claude-cache"
+
+
+def build_prompt(bill_rows: list[dict]) -> str:
+    """One self-contained zero-shot prompt (system instructions + the bill) for `claude -p`."""
+    return f"{SYSTEM_PROMPT}\n\n{render_bill(bill_rows)}"
+
+
+def cache_path(model: str, split: str, idx: int, prompt: str) -> Path:
+    h = hashlib.sha1(prompt.encode()).hexdigest()[:12]
+    return CACHE_DIR / f"{model}_{split}_{idx:04d}_{h}.txt"
+
+
+def call_claude(prompt: str, model: str, timeout: int, retries: int = 2) -> str:
+    """Run `claude -p --model M --output-format json`, return the assistant text (.result).
+
+    On rate-limit / timeout / failure, retry with backoff; if it still fails, return "" so the
+    bill scores as a format-fail (no flags) rather than crashing the whole run."""
+    cmd = ["claude", "-p", "--model", model, "--output-format", "json"]
+    for attempt in range(retries + 1):
+        try:
+            proc = subprocess.run(
+                cmd, input=prompt, capture_output=True, text=True, timeout=timeout
+            )
+            if proc.returncode == 0 and proc.stdout.strip():
+                try:
+                    obj = json.loads(proc.stdout)
+                    if not obj.get("is_error"):
+                        return obj.get("result", "")
+                except json.JSONDecodeError:
+                    return proc.stdout  # fall back to raw text; extract_json handles it
+            err = (proc.stderr or proc.stdout or "")[:200]
+        except subprocess.TimeoutExpired:
+            err = f"timeout after {timeout}s"
+        if attempt < retries:
+            time.sleep(5 * (attempt + 1))  # backoff for transient rate limits
+            print(f"    retry {attempt+1} ({err})", flush=True)
+    print(f"    GAVE UP: {err}", flush=True)
+    return ""
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    ap.add_argument("--model", default="sonnet", help="claude model alias (sonnet, opus, haiku)")
+    ap.add_argument("--split", choices=["test", "val", "sanity", "train"], default="test")
+    ap.add_argument("--limit", type=int, default=0, help="only the first N bills (0 = all)")
+    ap.add_argument("--timeout", type=int, default=120, help="per-call timeout (s)")
+    ap.add_argument("--no-cache", action="store_true", help="ignore cached responses")
+    args = ap.parse_args()
+
+    rows = load_rows(args.split)
+    if args.limit:
+        rows = rows[: args.limit]
+    nclean = sum(1 for r in rows if r["label"] == "clean")
+    print(f"Claude baseline: model={args.model} split={args.split} "
+          f"bills={len(rows)} (clean {nclean})", flush=True)
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+
+    completions: list[str] = []
+    t0 = time.time()
+    for i, rec in enumerate(rows):
+        prompt = build_prompt(rec["bill"])
+        cp = cache_path(args.model, args.split, i, prompt)
+        if cp.exists() and not args.no_cache:
+            completions.append(cp.read_text())
+            continue
+        out = call_claude(prompt, args.model, args.timeout)
+        cp.write_text(out)
+        completions.append(out)
+        done = i + 1
+        if done % 10 == 0 or done == len(rows):
+            rate = done / (time.time() - t0)
+            print(f"  {done}/{len(rows)} bills  ({rate:.2f}/s)", flush=True)
+
+    overall, per_type = evaluate(completions, rows)
+    print_report(f"Claude (CLI, {args.model}) — zero-shot", overall, per_type)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
