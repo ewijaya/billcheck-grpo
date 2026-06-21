@@ -79,26 +79,6 @@ exactly as the reward's `w_fp ≥ w_fn` shaping intends. Per-type, `duplicate` i
 > out/billcheck-sft-grpo --compare --split test`. Frontier baselines via
 > `scripts/baseline_claude.py --provider {claude,codex}`. Numbers are deterministic (greedy decode).
 
-## Repository layout
-
-```
-billcheck-grpo/
-├── README.md                  ← you are here
-├── docs/
-│   ├── PRD.md                 ← product/research requirements (what & why)
-│   ├── SPEC.md                ← technical spec (reward fn, data, GRPO config, eval)
-│   ├── DELIVERABLES.md        ← the shippable artifacts + acceptance criteria
-│   ├── DATASETS.md            ← every public source + download instructions
-│   ├── INFRA.md               ← AWS instance sizing + setup
-│   ├── ROADMAP.md             ← phased build plan
-│   ├── BUILD_PLAYBOOK.md      ← per-phase /goal prompts + where workflows help
-│   ├── LICENSING.md           ← the CPT/AMA boundary (critical)
-│   └── DECISIONS.md           ← open questions + decisions log
-├── src/billcheck_reward/      ← the rules-engine reward library (engine, reward, tables)
-├── scripts/                   ← data gen, SFT, merge, GRPO, eval, frontier baselines
-└── data/                      ← downloaded CMS tables + generated bills (git-ignored)
-```
-
 ## Quickstart
 
 ```bash
