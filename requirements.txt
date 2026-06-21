@@ -21,3 +21,6 @@ tqdm
 
 # --- experiment tracking (Phase 3; auto-off if WANDB_API_KEY unset) ---
 wandb
+
+# --- demo app (app/demo.py; CPU-only, no GPU/model needed) ---
+flask
