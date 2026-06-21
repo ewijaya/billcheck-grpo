@@ -49,9 +49,9 @@ def build_prompt(bill_rows: list[dict]) -> str:
     return f"{SYSTEM_PROMPT}\n\n{render_bill(bill_rows)}"
 
 
-def cache_path(model: str, split: str, idx: int, prompt: str) -> Path:
+def cache_path(provider: str, model: str, split: str, idx: int, prompt: str) -> Path:
     h = hashlib.sha1(prompt.encode()).hexdigest()[:12]
-    return CACHE_DIR / f"{model}_{split}_{idx:04d}_{h}.txt"
+    return CACHE_DIR / f"{provider}_{model}_{split}_{idx:04d}_{h}.txt"
 
 
 def call_claude(prompt: str, model: str, timeout: int, retries: int = 2) -> str:
@@ -82,22 +82,58 @@ def call_claude(prompt: str, model: str, timeout: int, retries: int = 2) -> str:
     return ""
 
 
+def call_codex(prompt: str, model: str, timeout: int, retries: int = 1) -> str:
+    """Run `codex exec -m M` (OpenAI Codex CLI) zero-shot, return the final message.
+
+    Web search / tools are DISABLED (tools.web_search=false) so this is a pure zero-shot model
+    call — same condition as the Claude baseline. Without that, GPT-5.5 'high' researches the
+    live CMS tables (~120k tokens/bill) which would be a different, advantaged condition.
+    The answer is captured via -o (last message), avoiding the agent's reasoning chatter."""
+    out_file = CACHE_DIR / "_codex_last.txt"
+    cmd = ["codex", "exec", "-m", model, "--skip-git-repo-check",
+           "-c", "tools.web_search=false", "-o", str(out_file)]
+    for attempt in range(retries + 1):
+        try:
+            if out_file.exists():
+                out_file.unlink()
+            proc = subprocess.run(
+                cmd, input=prompt, capture_output=True, text=True, timeout=timeout
+            )
+            if proc.returncode == 0 and out_file.exists():
+                ans = out_file.read_text().strip()
+                if ans:
+                    return ans
+            err = (proc.stderr or proc.stdout or "")[:200]
+        except subprocess.TimeoutExpired:
+            err = f"timeout after {timeout}s"
+        if attempt < retries:
+            time.sleep(5 * (attempt + 1))
+            print(f"    retry {attempt+1} ({err})", flush=True)
+    print(f"    GAVE UP: {err}", flush=True)
+    return ""
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    ap.add_argument("--model", default="sonnet", help="claude model alias (sonnet, opus, haiku)")
+    ap.add_argument("--provider", choices=["claude", "codex"], default="claude",
+                    help="claude (Claude Code CLI) or codex (OpenAI Codex CLI, e.g. gpt-5.5)")
+    ap.add_argument("--model", default="sonnet",
+                    help="model alias: claude->sonnet/opus/haiku; codex->gpt-5.5")
     ap.add_argument("--split", choices=["test", "val", "sanity", "train"], default="test")
     ap.add_argument("--limit", type=int, default=0, help="only the first N bills (0 = all)")
     ap.add_argument("--timeout", type=int, default=120, help="per-call timeout (s)")
     ap.add_argument("--no-cache", action="store_true", help="ignore cached responses")
     args = ap.parse_args()
 
+    caller = call_codex if args.provider == "codex" else call_claude
+
     rows = load_rows(args.split)
     if args.limit:
         rows = rows[: args.limit]
     nclean = sum(1 for r in rows if r["label"] == "clean")
-    print(f"Claude baseline: model={args.model} split={args.split} "
+    print(f"Baseline: provider={args.provider} model={args.model} split={args.split} "
           f"bills={len(rows)} (clean {nclean})", flush=True)
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -105,11 +141,11 @@ def main() -> int:
     t0 = time.time()
     for i, rec in enumerate(rows):
         prompt = build_prompt(rec["bill"])
-        cp = cache_path(args.model, args.split, i, prompt)
+        cp = cache_path(args.provider, args.model, args.split, i, prompt)
         if cp.exists() and not args.no_cache:
             completions.append(cp.read_text())
             continue
-        out = call_claude(prompt, args.model, args.timeout)
+        out = caller(prompt, args.model, args.timeout)
         cp.write_text(out)
         completions.append(out)
         done = i + 1
@@ -118,7 +154,7 @@ def main() -> int:
             print(f"  {done}/{len(rows)} bills  ({rate:.2f}/s)", flush=True)
 
     overall, per_type = evaluate(completions, rows)
-    print_report(f"Claude (CLI, {args.model}) — zero-shot", overall, per_type)
+    print_report(f"{args.provider} (CLI, {args.model}) — zero-shot", overall, per_type)
     return 0
 
 
