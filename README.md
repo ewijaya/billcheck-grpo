@@ -48,7 +48,7 @@ the numbers that matter — false flags are the trust-breaker.
 |---|---|---|---|---|
 | base Gemma-3-4B (zero-shot) | 0.06 | 0.05 | 0.054 | 0.37 |
 | Claude Sonnet 4.6 (zero-shot) [^frontier] | 0.28 | 0.63 | 0.384 | 1.00 |
-| GPT-5.5 (zero-shot) [^frontier] | _benchmark in progress_ | | | |
+| GPT-5.5 (zero-shot, n=30) [^frontier][^slice] | 0.35 | 0.58 | 0.438 | 0.58 |
 | + SFT cold-start | 0.78 | 0.65 | 0.708 | 0.12 |
 | **+ GRPO (ours, 4B)** | **0.95** | 0.61 | **0.745** | **0.02** |
 
@@ -56,14 +56,20 @@ the numbers that matter — false flags are the trust-breaker.
 Exact builds: **Claude Sonnet 4.6** (`claude-sonnet-4-6`, via Claude Code CLI 2.1.185) and
 **OpenAI GPT-5.5** (`gpt-5.5`, via codex-cli 0.130.0, web search disabled so it's a pure
 zero-shot call). The `sonnet`/`gpt-5.5` aliases track the current default — pass the exact id to
-reproduce after a model bump.
+reproduce after a model bump. Per-bill prompts + responses are archived under
+[`results/`](results/) so the frontier rows are auditable without a subscription.
+
+[^slice]: GPT-5.5 was scored on the first **30** of the 100 test bills (`--limit 30`) — its
+`codex exec` calls are slow (~2 min/bill with heavy reasoning), so this is a representative slice,
+not the full set. All other rows use the full 100-bill test split.
 
 **The small model wins where it counts.** The fine-tuned 4B reaches **0.95 precision** with **0.02
-false flags per clean bill** — vs Claude Sonnet's 0.28 precision and ~1 false flag on every clean
-bill. Frontier models have decent recall but flood false positives (the failure mode this project
-targets); GRPO against the verifiable reward trades a little recall for a lot of precision, exactly
-as the reward's `w_fp ≥ w_fn` shaping intends. Per-type, `duplicate` is perfect (P/R/F1 = 1.0) and
-`unbundling`/`mue_breach` reach precision 1.0.
+false flags per clean bill** — vs **0.28** precision / ~1 false flag for Claude Sonnet 4.6 and
+**0.35** / ~0.6 for GPT-5.5. Both frontier models have decent recall but flood false positives (the
+failure mode this project targets) — typically over-flagging `mue_breach`, since they can't see the
+actual MUE caps. GRPO against the verifiable reward trades a little recall for a lot of precision,
+exactly as the reward's `w_fp ≥ w_fn` shaping intends. Per-type, `duplicate` is perfect
+(P/R/F1 = 1.0) and `unbundling`/`mue_breach` reach precision 1.0.
 
 > Reproduce: `python scripts/evaluate.py --base-path out/billcheck-sft-merged --adapter
 > out/billcheck-sft-grpo --compare --split test`. Frontier baselines via

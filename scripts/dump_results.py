@@ -44,9 +44,13 @@ def main() -> int:
     ap.add_argument("--split", default="test", choices=["test", "val", "sanity", "train"])
     ap.add_argument("--model-id", default="", help="exact pinned id (e.g. claude-sonnet-4-6)")
     ap.add_argument("--cli", default="", help="CLI version string for the run")
+    ap.add_argument("--limit", type=int, default=0,
+                    help="archive only the first N bills (match a --limit run; 0 = all)")
     args = ap.parse_args()
 
     rows = load_rows(args.split)
+    if args.limit:
+        rows = rows[: args.limit]
     completions: list[str] = []
     records: list[dict] = []
     missing = 0
@@ -77,7 +81,8 @@ def main() -> int:
 
     overall, per_type = evaluate(completions, rows)
     RESULTS_DIR.mkdir(exist_ok=True)
-    stem = f"baseline_{args.provider}_{args.model}_{args.split}"
+    slice_tag = f"_n{args.limit}" if args.limit else ""
+    stem = f"baseline_{args.provider}_{args.model}_{args.split}{slice_tag}"
 
     jsonl = RESULTS_DIR / f"{stem}.jsonl"
     with open(jsonl, "w") as fh:

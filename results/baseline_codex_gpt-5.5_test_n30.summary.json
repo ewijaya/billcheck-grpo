@@ -1,0 +1,51 @@
+{
+  "provider": "codex",
+  "model_alias": "gpt-5.5",
+  "model_id": "gpt-5.5",
+  "cli": "codex-cli 0.130.0 (web search disabled)",
+  "split": "test",
+  "bills": 30,
+  "missing_responses": 0,
+  "precision": 0.35,
+  "recall": 0.5833,
+  "f1": 0.4375,
+  "hallucination_per_clean_bill": 0.5833,
+  "format_rate": 0.9,
+  "tp": 14,
+  "fp": 26,
+  "fn": 10,
+  "per_type": {
+    "unbundling": {
+      "p": 1.0,
+      "r": 0.1111,
+      "f1": 0.2,
+      "tp": 1,
+      "fp": 0,
+      "fn": 8
+    },
+    "mue_breach": {
+      "p": 0.087,
+      "r": 0.5,
+      "f1": 0.1481,
+      "tp": 2,
+      "fp": 21,
+      "fn": 2
+    },
+    "invalid_code": {
+      "p": 0.4444,
+      "r": 1.0,
+      "f1": 0.6154,
+      "tp": 4,
+      "fp": 5,
+      "fn": 0
+    },
+    "duplicate": {
+      "p": 1.0,
+      "r": 1.0,
+      "f1": 1.0,
+      "tp": 7,
+      "fp": 0,
+      "fn": 0
+    }
+  }
+}
