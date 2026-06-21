@@ -79,6 +79,19 @@ exactly as the reward's `w_fp ≥ w_fn` shaping intends. Per-type, `duplicate` i
 > out/billcheck-sft-grpo --compare --split test`. Frontier baselines via
 > `scripts/baseline_claude.py --provider {claude,codex}`. Numbers are deterministic (greedy decode).
 
+## Demo
+
+A minimal local app ([`app/demo.py`](app/demo.py)) runs the deterministic rules engine — no model,
+no GPU, no network — so every flagged error is provable by table lookup. Paste a synthetic bill,
+see the errors with the CMS rule each one violates.
+
+![billcheck demo: a synthetic bill flagged with DUPLICATE, CODE-VALIDITY, and MUE errors](app/demo-screenshot.png)
+
+```bash
+python app/demo.py            # http://127.0.0.1:7860
+python app/demo.py --selftest # no server — run the sample bill and print flags
+```
+
 ## Quickstart
 
 ```bash
